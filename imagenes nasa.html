@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Explorador APOD — Vitvisor</title>
+
+<style>
+body{margin:0;font-family:Arial,sans-serif;background:#0b0f2b;color:#fff}
+header{text-align:center;padding:1rem;background:#0a0f17;border-bottom:3px solid #FFA500}
+header h1{margin:0;color:#FFA500}
+section{padding:2rem;max-width:1200px;margin:auto}
+
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:1rem}
+.card{background:rgba(255,255,255,.1);border-radius:8px;padding:1rem;cursor:pointer;transition:.3s}
+.card:hover{transform:scale(1.05)}
+img{width:100%;border-radius:8px}
+
+.center{display:flex;justify-content:center;margin-top:2rem}
+button{padding:.9rem 2rem;border:none;border-radius:6px;background:#FFA500;color:#000;font-weight:bold;cursor:pointer}
+button:hover{background:#ffbb33}
+
+/* LOADING */
+#loading{
+    position:fixed;inset:0;background:rgba(0,0,0,.95);
+    display:flex;flex-direction:column;justify-content:center;align-items:center;
+    z-index:2000;color:#FFA500;font-size:1.3rem
+}
+#progressBar{width:80%;max-width:500px;height:25px;background:#1b283a;border-radius:20px;overflow:hidden;margin-top:1rem}
+#progress{height:100%;width:0%;background:#FFA500;transition:.3s}
+
+/* MODAL */
+.modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.9);z-index:3000;overflow:auto}
+.modal-content{background:#1b283a;padding:2rem;border-radius:10px;max-width:800px;margin:3rem auto}
+.close{float:right;font-size:2rem;color:#FFA500;cursor:pointer}
+</style>
+</head>
+
+<body>
+
+<div id="loading">
+🌌 Cargando imágenes…
+<div id="progressBar"><div id="progress"></div></div>
+</div>
+
+<header>
+<h1>Explorador APOD — Vitvisor</h1>
+<p>30 imágenes aleatorias. Títulos traducidos, descripciones en inglés.</p>
+</header>
+
+<section>
+<div id="apod-grid" class="grid"></div>
+<div class="center">
+<button id="reload">🔄 Ver otras 100</button>
+</div>
+</section>
+
+<div id="modal" class="modal">
+<div class="modal-content">
+<span class="close">&times;</span>
+<div id="modal-body"></div>
+</div>
+</div>
+
+<script>
+// ---------- CONFIG ----------
+const API_KEY="8Y9O3IaKh6GSbFecCBlixmrc7kgagBTnha3HNn1P";
+const grid=document.getElementById("apod-grid");
+const loading=document.getElementById("loading");
+const progress=document.getElementById("progress");
+const modal=document.getElementById("modal");
+const modalBody=document.getElementById("modal-body");
+const closeBtn=document.querySelector(".close");
+
+let interval, p=0;
+
+// ---------- PROGRESO ----------
+function startLoading(){
+    p=0;
+    progress.style.width="0%";
+    loading.style.display="flex";
+    interval=setInterval(()=>{
+        if(p<90){p+=5;progress.style.width=p+"%";}
+    },150);
+}
+function stopLoading(){
+    clearInterval(interval);
+    progress.style.width="100%";
+    setTimeout(()=>loading.style.display="none",300);
+}
+
+// ---------- TRADUCIR SOLO TÍTULOS ----------
+async function traducir(texto){
+    try{
+        const res = await fetch("https://libretranslate.de/translate", {
+            method:"POST",
+            body: JSON.stringify({
+                q: texto,
+                source: "en",
+                target: "es",
+                format: "text"
+            }),
+            headers: {"Content-Type":"application/json"}
+        });
+        const data = await res.json();
+        return data.translatedText || texto;
+    }catch{
+        return texto;
+    }
+}
+
+// ---------- CARGAR APOD ----------
+async function cargar(){
+    grid.innerHTML="";
+    startLoading();
+
+    const r = await fetch(`https://api.nasa.gov/planetary/apod?api_key=${API_KEY}&count=100`);
+    const data = await r.json();
+    const images = data.filter(i=>i.media_type==="image");
+
+    stopLoading();
+    images.forEach(i=>crearCard(i));
+}
+
+// ---------- CREAR CARD ----------
+function crearCard(item){
+    const c=document.createElement("div");
+    c.className="card";
+    c.innerHTML=`<img src="${item.url}"><h3>${item.title}</h3>`;
+    c.onclick = async () => {
+        modalBody.innerHTML="<p>🌐 Traduciendo título…</p>";
+        const titulo = await traducir(item.title);
+        showModal(titulo, item.explanation, item.date, item.copyright, item.url);
+    };
+    grid.appendChild(c);
+}
+
+// ---------- MODAL ----------
+function showModal(titulo, desc, fecha, copyright, img){
+    modalBody.innerHTML=`
+        <h2>${titulo}</h2>
+        <img src="${img}">
+        <p><b>Fecha:</b> ${fecha}</p>
+        <p>${desc}</p>
+        ${copyright?`<p><b>©</b> ${copyright}</p>`:""}
+    `;
+    modal.style.display="block";
+}
+
+closeBtn.onclick=()=>modal.style.display="none";
+window.onclick=e=>{if(e.target===modal) modal.style.display="none"}
+
+// ---------- BOTÓN CARGAR OTRAS 30 ----------
+document.getElementById("reload").onclick=cargar;
+
+// ---------- INICIO ----------
+cargar();
+
+</script>
+</body>
+</html>
